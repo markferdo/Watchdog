@@ -9,6 +9,10 @@
 #define GPIO_INPUT_PIN_SEL  ((1ULL<<ROTARY_A) | (1ULL<<ROTARY_B))
 #define ESP_INTR_FLAG_DEFAULT 0
 
+// eventbits
+#define BIT_ROTARY	( 1 << 0 ) // 00000001
+#define BIT_SENSOR_1	( 1 << 1 ) // 00000010
+
 static QueueHandle_t gpio_evt_queue = NULL;
 
 static void IRAM_ATTR gpio_isr_handler(void* arg)
@@ -23,6 +27,13 @@ static void IRAM_ATTR gpio_isr_handler(void* arg)
 // By using IRAM_ATTR, you tell ESP-IDF to place the ISR's instructions in internal RAM, allowing it to execute even when flash access is unavailable
 
 void watchdog(void *param){
+
+    EventBits_t wdBits;
+
+    // https://freertos.org/Documentation/02-Kernel/04-API-references/12-Event-groups-or-flags/05-xEventGroupSetBits
+    
+
+
     while(true){
         printf("Welcome to watchdog\n");
         vTaskDelay(pdMS_TO_TICKS(500));
@@ -66,12 +77,15 @@ void rotary_task(void *param){
         
         vTaskDelay(pdMS_TO_TICKS(500));
     }
+
+    // https://www.freertos.org/Documentation/02-Kernel/04-API-references/06-Queues/09-xQueueReceive
 }
 
 
 int app_main(){
 
     gpio_evt_queue = xQueueCreate(10, sizeof(uint32_t));
+    EventGroupHandle_t heartbeats_group = xEventGroupCreate();
     xTaskCreate(watchdog, "watchdog", 2048, NULL, tskIDLE_PRIORITY + 1, NULL);
     xTaskCreate(rotary_task, "rotary", 2048, NULL, tskIDLE_PRIORITY + 1, NULL);
     
