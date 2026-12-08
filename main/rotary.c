@@ -6,12 +6,13 @@
 
 #define ROTARY_A 4
 #define ROTARY_B 5
+#define DUMMY_PIN 6 // change this according to the pin arrangement
 #define GPIO_INPUT_PIN_SEL  ((1ULL<<ROTARY_A) | (1ULL<<ROTARY_B))
 #define ESP_INTR_FLAG_DEFAULT 0
 
 // eventbits
 #define BIT_ROTARY	( 1 << 0 ) // 00000001
-#define BIT_SENSOR_1	( 1 << 1 ) // 00000010
+#define BIT_DUMMY	( 1 << 1 ) // 00000010
 
 static QueueHandle_t gpio_evt_queue = NULL;
 
@@ -55,18 +56,28 @@ void watchdog(void *param){
 
     while(true){
         wdBits = xEventGroupWaitBits(task_data->heartbeats_group, BIT_ROTARY, pdTRUE, pdFALSE, xTicksToWait);
+        // wdBits = xEventGroupWaitBits(task_data->heartbeats_group, BIT_ROTARY | BIT_DUMMY, pdTRUE, pdFALSE, xTicksToWait);
+        // 4th parameter -> with pdFALSE it waits for any bits. If you want to wait for all bits, use pdTRUE.
 
-        if ((wdBits & BIT_ROTARY) == BIT_ROTARY){
+        if ((wdBits & BIT_ROTARY) == BIT_ROTARY){ 
+            // condition if you have multiple sensors or actuators((wdBits & (BIT_ROTARY | BIT_DUMMY)) == (BIT_ROTARY | BIT_DUMMY))
+            xSemaphoreTake(task_data->xSemaphore, portMAX_DELAY);
             if (task_data->data)
             {
                 printf("rotary hearbeat good and data available\n");
             }else{
                 printf("rotary hearbeat good\n");
             }
-        }else if ((wdBits & BIT_ROTARY) != BIT_ROTARY && !task_data->data)
+            xSemaphoreGive( task_data->xSemaphore);
+
+        }else if ((wdBits & BIT_ROTARY) != BIT_ROTARY && !task_data->data) // change this also based on sensors or actuators
         {
             printf("rotary hearbeat nor data not available\n");
+        }else if((wdBits & BIT_ROTARY) != BIT_ROTARY && task_data->data){
+            printf("only data availble no heartbeat\n");
         }
+        // Use required logic instead of printf in above if else block.
+
         xSemaphoreTake(task_data->xSemaphore, portMAX_DELAY);
         task_data->data = false; // resetting after each check
         xSemaphoreGive( task_data->xSemaphore);
@@ -85,6 +96,7 @@ void rotary_task(void *param){
     while(true){
         
         xEventGroupSetBits(task_data->heartbeats_group, BIT_ROTARY);
+        // heatbeat sends at the beginning of the cycle, if it gets stuck will detect in the next cycle
 
         if(xQueueReceive(gpio_evt_queue, &rotary, pdMS_TO_TICKS(500))){ 
             // if we use portMAXDELAY and no rotation then the hearbeat sends only once then this never execute since it waits forever
@@ -102,9 +114,26 @@ void rotary_task(void *param){
     // https://www.freertos.org/Documentation/02-Kernel/04-API-references/06-Queues/09-xQueueReceive
 }
 
+#if 1 
 void template_task(void *param){
-    
+    // init the hardware
+    // create necessary variables
+
+    struct data *task_data = (struct data*)param;
+
+    while(true){
+        xEventGroupSetBits(task_data->heartbeats_group, BIT_DUMMY);
+        // monitor the bit in watchdog task
+
+        // implement how data handles 
+        // use mutex if it access shared resources
+        // xSemaphoreTake(task_data->xSemaphore, portMAX_DELAY); // take mutex
+        // do the thing
+        // xSemaphoreGive( task_data->xSemaphore); // give it back
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
 }
+#endif
 
 int app_main(){
 
